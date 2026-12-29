@@ -19,7 +19,7 @@ struct StoresScreen: View {
             emptyDescription: "Tap Add Item to create stores.",
             addIdentifier: "stores.addButton"
         ) { item in
-            CatalogEditorView(target: .store(item), repository: repository, changes: changes)
+            CatalogEditorModel(target: .store(item), repository: repository, changes: changes)
         }
     }
 }

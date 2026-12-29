@@ -12,7 +12,7 @@ struct RatingView: View {
     @Binding var rating: Int
 
     var body: some View {
-        HStack {
+        HStack(spacing: 0) {
             ForEach(1...5, id: \.self) { value in
                 StarItemView(ratingValue: value, rating: $rating)
             }

@@ -5,6 +5,50 @@ import Testing
 
 @MainActor
 struct CatalogModelTests {
+    @Test("Filtering out the selected row keeps its detail until a confirmed deletion")
+    func filteredSelection() async {
+        let repository = StubRepository()
+        let good = GoodsItemModel(id: "g", name: "Milk", category: "Dairy")
+        repository.goods = [good]
+        let list = ListResults<GoodsItemModel>(
+            changes: AppChanges(), section: .goods, toasts: ToastCenter(),
+            fetch: { try await repository.getGoods(search: $0) },
+            remove: { try await repository.removeGood(item: $0) }
+        )
+        await list.loadIfNeeded()
+        list.selectedID = good.id
+        list.query.search = "Bread"
+        await list.loadIfNeeded()
+        #expect(list.items.isEmpty)
+        #expect(list.selection == good)
+        await list.delete([good])
+        #expect(list.selection == nil)
+    }
+
+    @Test("Changing a field or reordering members protects the draft until the edits are undone")
+    func unsavedChanges() async {
+        let repository = StubRepository()
+        let good = GoodsItemModel(id: "g", name: "Milk", category: "Dairy")
+        let product = CatalogEditorModel(target: .good(good), repository: repository, changes: AppChanges())
+        #expect(product.hasUnsavedChanges == false)
+        product.categoryName = "Other"
+        #expect(product.hasUnsavedChanges)
+        product.categoryName = good.category
+        #expect(product.hasUnsavedChanges == false)
+
+        let store = StoresItemModel(id: "s", name: "Market")
+        repository.storeCategories[store.id] = [
+            CategoriesItemModel(id: "1", name: "Dairy"), CategoriesItemModel(id: "2", name: "Produce")
+        ]
+        let draft = CatalogEditorModel(target: .store(store), repository: repository, changes: AppChanges())
+        await draft.loadMembers()
+        #expect(draft.hasUnsavedChanges == false)
+        draft.members.reverse()
+        #expect(draft.hasUnsavedChanges)
+        draft.members.reverse()
+        #expect(draft.hasUnsavedChanges == false)
+    }
+
     @Test("An open category cannot undo a new assignment made from Goods")
     func categoryConflict() async throws {
         let repository = ShoppingDataStore(modelContainer: try makeInMemoryContainer())

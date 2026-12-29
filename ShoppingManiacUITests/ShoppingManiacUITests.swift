@@ -29,6 +29,87 @@ final class ShoppingManiacUITests: XCTestCase {
         return app
     }
 
+    #if targetEnvironment(simulator)
+    @MainActor
+    private func withOpenSimulator(_ test: (XCUIApplication, XCUIHinge) -> Void) throws {
+        guard #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge else {
+            throw XCTSkip("Requires a foldable simulator")
+        }
+        let originalAngle = hinge.angle
+        defer { hinge.angle = originalAngle }
+        hinge.angle = .pi
+        test(launchApp(), hinge)
+    }
+
+    @MainActor
+    private func foldAndGoBack(from detail: String, to list: String, in app: XCUIApplication, hinge: XCUIHinge) {
+        waitForNavigationBar(detail, in: app)
+        XCTAssertTrue(app.navigationBars[list].exists)
+
+        hinge.angle = 0
+        let back = app.buttons["Back"]
+        XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Back'")).count, 1)
+        XCTAssertTrue(app.navigationBars[detail].exists)
+        XCTAssertFalse(app.navigationBars[list].exists)
+        back.tap()
+        waitForNavigationBar(list, in: app)
+    }
+
+    @MainActor
+    func testBackAfterLaunchingOpenAndFoldingClosed() throws {
+        try withOpenSimulator { app, hinge in
+            createList(named: "Groceries", in: app)
+            createList(named: "Weekend", in: app)
+            tapVisibleRow(named: "Groceries", in: app)
+            foldAndGoBack(from: "Groceries", to: "Shopping lists", in: app, hinge: hinge)
+            tapVisibleRow(named: "Weekend", in: app)
+            waitForNavigationBar("Weekend", in: app)
+        }
+    }
+
+    @MainActor
+    func testCatalogBackAfterLaunchingOpenAndFoldingClosed() throws {
+        try withOpenSimulator { app, hinge in
+            openTab(Tab.goods, in: app)
+            app.buttons["goods.addButton"].tap()
+            enterText("Milk", into: "Good name", in: app)
+            app.buttons["goodEditor.saveButton"].tap()
+            tapVisibleRow(named: "Milk", in: app)
+            foldAndGoBack(from: "Edit good", to: "Goods", in: app, hinge: hinge)
+            XCTAssertTrue(row(named: "Milk", in: app).exists)
+        }
+    }
+    #endif
+
+    @MainActor
+    func testSwitchingShoppingListsShowsOnlyTheSelectedListsItems() {
+        let app = launchApp()
+
+        func showLists() {
+            let addList = app.buttons["shopping.addListButton"]
+            if !addList.exists || !addList.isHittable {
+                app.buttons["BackButton"].tap()
+            }
+            waitForNavigationBar("Shopping lists", in: app)
+        }
+
+        createList(named: "Weekend", in: app)
+        app.buttons["shoppingList.addItemButton"].tap()
+        enterText("Milk", into: "Item name", in: app)
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
+
+        showLists()
+        createList(named: "Office", in: app)
+        XCTAssertTrue(app.staticTexts["No items"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Milk"].exists)
+
+        showLists()
+        tapVisibleRow(named: "Weekend", in: app)
+        XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testShoppingScreenCoversListItemEditDeleteAndShareMenu() throws {
         let app = launchApp()
@@ -75,7 +156,7 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("Discarded", into: "Shopping list name", in: app)
         app.buttons["Cancel"].tap()
         waitForElementToDisappear(app.textFields["Shopping list name"])
-        XCTAssertFalse(app.staticTexts["Discarded"].exists)
+        XCTAssertFalse(row(named: "Discarded", in: app).exists)
 
         createList(named: "Weekly", in: app)
         app.buttons["shoppingList.addItemButton"].tap()
@@ -98,7 +179,7 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("Milk", into: "Good name", in: app)
         enterText("Dairy", into: "Category name", in: app)
         app.buttons["goodEditor.saveButton"].tap()
-        XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Milk", in: app).waitForExistence(timeout: 5))
 
         openTab(Tab.shopping, in: app)
         createList(named: "Friday", in: app)
@@ -160,10 +241,10 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("Apples", into: "Good name", in: app)
         enterText("Fruit", into: "Category name", in: app)
         app.buttons["goodEditor.saveButton"].tap()
-        XCTAssertTrue(app.staticTexts["Apples"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Apples", in: app).waitForExistence(timeout: 5))
 
         enterText("app", into: "Search", in: app)
-        XCTAssertTrue(app.staticTexts["Apples"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Apples", in: app).waitForExistence(timeout: 5))
 
         enterText("", into: "Search", in: app, replacingExistingText: true)
         tapVisibleRow(named: "Apples", in: app)
@@ -172,7 +253,7 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("Produce", into: "Category name", in: app, replacingExistingText: true)
         app.buttons["goodEditor.saveButton"].tap()
         waitForNavigationBar("Goods", in: app)
-        XCTAssertTrue(app.staticTexts["Green apples"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Green apples", in: app).waitForExistence(timeout: 5))
 
         deleteVisibleRow(named: "Green apples", in: app)
     }
@@ -189,10 +270,10 @@ final class ShoppingManiacUITests: XCTestCase {
         addGood("Oats", toCategoryIn: app)
         XCTAssertTrue(app.staticTexts["Oats"].waitForExistence(timeout: 5))
         app.buttons["categoryEditor.saveButton"].tap()
-        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Breakfast", in: app).waitForExistence(timeout: 5))
 
         enterText("break", into: "Search", in: app)
-        XCTAssertTrue(app.staticTexts["Breakfast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Breakfast", in: app).waitForExistence(timeout: 5))
 
         enterText("", into: "Search", in: app, replacingExistingText: true)
         tapVisibleRow(named: "Breakfast", in: app)
@@ -203,7 +284,7 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("Morning food", into: "Category name", in: app, replacingExistingText: true)
         app.buttons["categoryEditor.saveButton"].tap()
         waitForNavigationBar("Categories", in: app)
-        XCTAssertTrue(app.staticTexts["Morning food"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Morning food", in: app).waitForExistence(timeout: 5))
 
         deleteVisibleRow(named: "Morning food", in: app)
     }
@@ -220,7 +301,7 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("Dairy", into: "Category name", in: app)
         addGood("Milk", toCategoryIn: app)
         save.tap()
-        XCTAssertTrue(app.staticTexts["Dairy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Dairy", in: app).waitForExistence(timeout: 5))
 
         add.tap()
         enterText("dairy", into: "Category name", in: app)
@@ -240,7 +321,8 @@ final class ShoppingManiacUITests: XCTestCase {
 
         func saveAndReopenStore() {
             app.buttons["storeEditor.saveButton"].tap()
-            let store = app.staticTexts["Market"]
+            waitForElementToDisappear(app.buttons["storeEditor.saveButton"])
+            let store = row(named: "Market", in: app)
             XCTAssertTrue(store.waitForExistence(timeout: 5))
             store.tap()
             XCTAssertTrue(app.navigationBars["Edit store"].waitForExistence(timeout: 5))
@@ -300,10 +382,10 @@ final class ShoppingManiacUITests: XCTestCase {
         addCategory("Dairy", toStoreIn: app)
         XCTAssertTrue(app.staticTexts["Dairy"].waitForExistence(timeout: 5))
         app.buttons["storeEditor.saveButton"].tap()
-        XCTAssertTrue(app.staticTexts["Corner Market"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Corner Market", in: app).waitForExistence(timeout: 5))
 
         enterText("corner", into: "Search", in: app)
-        XCTAssertTrue(app.staticTexts["Corner Market"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "Corner Market", in: app).waitForExistence(timeout: 5))
 
         enterText("", into: "Search", in: app, replacingExistingText: true)
         tapVisibleRow(named: "Corner Market", in: app)
@@ -314,7 +396,7 @@ final class ShoppingManiacUITests: XCTestCase {
         enterText("City Market", into: "Store name", in: app, replacingExistingText: true)
         app.buttons["storeEditor.saveButton"].tap()
         waitForNavigationBar("Stores", in: app)
-        XCTAssertTrue(app.staticTexts["City Market"].waitForExistence(timeout: 5))
+        XCTAssertTrue(row(named: "City Market", in: app).waitForExistence(timeout: 5))
 
         deleteVisibleRow(named: "City Market", in: app)
     }
@@ -327,7 +409,7 @@ final class ShoppingManiacUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Simple application to organize your shopping lists"].waitForExistence(timeout: 5))
 
         app.buttons["about.createBackupButton"].tap()
-        let toast = app.staticTexts.matching(identifier: "Nothing to back up").firstMatch
+        let toast = app.buttons["Nothing to back up"]
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
         toast.tap()
         XCTAssertTrue(toast.waitForNonExistence(timeout: 2))
@@ -383,7 +465,8 @@ final class ShoppingManiacUITests: XCTestCase {
 
     @MainActor
     private func openTab(_ title: String, in app: XCUIApplication) {
-        let tab = app.tabBars.buttons[title]
+        // Vertical bars expose the same destinations as toolbar buttons.
+        let tab = app.buttons[title]
         XCTAssertTrue(tab.waitForExistence(timeout: 5), "Missing tab \(title)")
         tab.tap()
     }
@@ -408,11 +491,17 @@ final class ShoppingManiacUITests: XCTestCase {
         }
     }
 
+    /// A navigation link can expose either a button or a text descendant in its cell.
+    @MainActor
+    private func row(named name: String, in app: XCUIApplication) -> XCUIElement {
+        app.cells.containing(.any, identifier: name).firstMatch
+    }
+
     @MainActor
     private func tapVisibleRow(named name: String, in app: XCUIApplication) {
-        let rowText = app.staticTexts[name]
-        XCTAssertTrue(rowText.waitForExistence(timeout: 5), "Missing row \(name)")
-        rowText.tap()
+        let cell = row(named: name, in: app)
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Missing row \(name)")
+        cell.tap()
     }
 
     @MainActor
@@ -429,19 +518,14 @@ final class ShoppingManiacUITests: XCTestCase {
         let deleteButton = app.buttons["Delete"]
         XCTAssertTrue(deleteButton.waitForExistence(timeout: 2), "Missing Delete action for \(name)")
         deleteButton.tap()
-        waitForElementToDisappear(app.staticTexts[name])
+        waitForElementToDisappear(row(named: name, in: app))
     }
 
     @MainActor
     private func revealSwipeActions(forRowNamed name: String, in app: XCUIApplication) {
-        let row = app.cells.containing(.staticText, identifier: name).firstMatch
-        if row.waitForExistence(timeout: 2) {
-            row.swipeLeft()
-        } else {
-            let rowText = app.staticTexts[name]
-            XCTAssertTrue(rowText.waitForExistence(timeout: 5), "Missing row \(name)")
-            rowText.swipeLeft()
-        }
+        let cell = row(named: name, in: app)
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Missing row \(name)")
+        cell.swipeLeft()
     }
 
     @MainActor

@@ -1,21 +1,23 @@
 import SwiftUI
 
 /// Displays a snapshot of the rows, including the ones targeted by a swipe.
-struct ListResultsView<Item: Identifiable & Hashable & Sendable>: View {
-    let model: ListResults<Item>
+struct ListResultsView<Item: Identifiable & Sendable>: View {
+    @Bindable var model: ListResults<Item>
     let rowTitle: KeyPath<Item, String>
     let title: String
     let icon: String
     let emptyDescription: String
+    /// The sidebar itself can be compact even when both columns are visible.
+    var showsSelection = false
 
     var body: some View {
         let rows = model.items
-        List {
+        List(selection: $model.selectedID) {
             ForEach(rows) { item in
-                NavigationLink(value: item) {
+                NavigationLink(value: item.id) {
                     Text(item[keyPath: rowTitle])
                 }
-                .listRowBackground(Color("backgroundColor"))
+                .listRowBackground(showsSelection ? nil : Color.clear)
             }
             .onDelete { offsets in
                 let selection = offsets.map { rows[$0] }

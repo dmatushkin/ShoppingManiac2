@@ -46,6 +46,7 @@ struct AutocompletionList<Item: CatalogItem>: View {
             }
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        .padding(.top, matches.isEmpty && error == nil ? 0 : 8)
         .task(id: query) { await loadMatches() }
     }
 

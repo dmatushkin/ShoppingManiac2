@@ -5,7 +5,7 @@ import Observation
 /// Owns the cached results of one searchable list.
 @MainActor
 @Observable
-final class ListResults<Item: Sendable> {
+final class ListResults<Item: Identifiable & Sendable> {
     /// Only changes to this tab or its search should restart its load task.
     struct Query: Equatable {
         var search = ""
@@ -13,6 +13,19 @@ final class ListResults<Item: Sendable> {
     }
 
     var query = Query()
+
+    /// Keep the detail available while a search or refresh replaces the rows.
+    var selection: Item?
+
+    /// Navigation links refer to stable IDs, even when two rows have the same title.
+    var selectedID: Item.ID? {
+        get { selection?.id }
+        set {
+            guard newValue != selectedID else { return }
+            selection = newValue.flatMap { id in items.first { $0.id == id } }
+        }
+    }
+
     private(set) var items: [Item] = []
     private(set) var loadError: String?
     @ObservationIgnored private var loadedQuery: Query?
@@ -60,6 +73,13 @@ final class ListResults<Item: Sendable> {
             let result = try await fetch(request.search)
             guard !Task.isCancelled, current == generation, request == query else { return }
             items = result
+            if let selection {
+                if let updated = result.first(where: { $0.id == selection.id }) {
+                    self.selection = updated
+                } else if request.search.isEmpty {
+                    self.selection = nil
+                }
+            }
             loadedQuery = request
         } catch {
             guard !Task.isCancelled, current == generation, request == query else { return }
@@ -75,6 +95,7 @@ final class ListResults<Item: Sendable> {
         do {
             for item in selection {
                 try await remove(item)
+                if selectedID == item.id { self.selection = nil }
                 didDelete = true
             }
         } catch {

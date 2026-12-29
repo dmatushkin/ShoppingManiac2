@@ -36,15 +36,17 @@ struct ViewModelTests {
         model.showAddSheet = true
         await model.addItem(name: "")
         #expect(!model.showAddSheet)
-        let opened = try #require(model.itemToOpen)
+        let opened = try #require(model.lists.selection)
         #expect(!opened.title.isEmpty)
         await model.lists.loadIfNeeded()
         #expect(model.lists.items.count == 2)
+        #expect(model.lists.selectedID == opened.id)
 
         model.showAddSheet = true
         model.cancelAddingItem()
         #expect(!model.showAddSheet)
         await model.lists.delete([opened])
+        #expect(model.lists.selection == nil)
         await model.lists.loadIfNeeded()
         #expect(model.lists.items.map(\.name) == ["First"])
         #expect(repository.getShoppingListsCallCount == 4)
@@ -62,7 +64,7 @@ struct ViewModelTests {
         await model.addItem(name: "Groceries")
         #expect(model.showAddSheet)
         #expect(model.saveError == "Write failed")
-        #expect(model.itemToOpen == nil)
+        #expect(model.lists.selection == nil)
         model.cancelAddingItem()
         #expect(model.saveError == nil)
 
@@ -72,6 +74,31 @@ struct ViewModelTests {
         repository.removeShoppingListError = TestFailure.requested("Delete failed")
         await model.lists.delete([makeList()])
         #expect(message?.detail == "Delete failed")
+    }
+
+    @Test("The selected list survives failures and clears when a refresh confirms its removal")
+    func shoppingListSelection() async {
+        let lists = ShoppingModel(repository: repository, changes: changes, toasts: toasts).lists
+        let first = makeList(id: "first", name: "Weekly")
+        let second = makeList(id: "second", name: "Weekly")
+        repository.shoppingLists = [first, second]
+        await lists.loadIfNeeded()
+        lists.selectedID = second.id
+        #expect(lists.selection == second)
+
+        await lists.delete([first])
+        #expect(lists.selection == second)
+        repository.removeShoppingListError = TestFailure.requested("Busy")
+        await lists.delete([second])
+        #expect(lists.selection == second)
+
+        repository.getShoppingListsError = TestFailure.requested("Unavailable")
+        await lists.refresh()
+        #expect(lists.selection == second)
+        repository.getShoppingListsError = nil
+        repository.shoppingLists = []
+        await lists.refresh()
+        #expect(lists.selection == nil)
     }
 
     @Test("Changing a quantity and rating leaves catalog searches intact")

@@ -11,15 +11,37 @@ struct RoundRectTextField: View {
     let title: String
     @Binding var input: String
     let focus: FocusState<Bool>.Binding
-    
+    @ScaledMetric(relativeTo: .body) private var minimumHeight: CGFloat = 56
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.caption2).foregroundStyle(.gray).opacity(input.isEmpty ? 0 : 1)
-            TextField(title, text: $input)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let isFocused = focus.wrappedValue
+        let label = Text(title).foregroundStyle(Color.primary.opacity(0.68))
+
+        VStack(alignment: .leading, spacing: 2) {
+            if !input.isEmpty {
+                label
+                    .font(.caption.weight(.medium))
+                    .accessibilityHidden(true)
+            }
+            TextField(title, text: $input, prompt: label)
                 .focused(focus)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .accessibilityIdentifier(title)
         }
+        .padding(.horizontal, 14)
+        .frame(minHeight: minimumHeight)
+        .background(.primary.opacity(0.06), in: shape)
+        .overlay {
+            shape.strokeBorder(
+                isFocused ? Color.accentColor : .primary.opacity(0.15),
+                lineWidth: isFocused ? 2 : 1
+            )
+            .allowsHitTesting(false)
+        }
+        .contentShape(shape)
+        .onTapGesture { focus.wrappedValue = true }
+        .listRowSeparator(.hidden)
     }
 }

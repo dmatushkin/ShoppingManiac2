@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct ShoppingScreen: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var model: ShoppingModel
-    @State private var path: [ShoppingListModel] = []
     private let repository: any ShoppingListRepository
     private let catalog: any CatalogRepository
     private let exporter: any ShoppingListExporting
@@ -22,18 +22,13 @@ struct ShoppingScreen: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        let isExpanded = horizontalSizeClass == .regular
+        NavigationSplitView {
             ListResultsView(
                 model: model.lists, rowTitle: \.title, title: "Shopping lists",
-                icon: "cart", emptyDescription: "Tap Add List to create your first shopping list."
+                icon: "cart", emptyDescription: "Tap Add List to create your first shopping list.",
+                showsSelection: isExpanded
             )
-            .listStyle(.grouped)
-            .navigationDestination(for: ShoppingListModel.self) { item in
-                ShoppingListView(
-                    list: item, repository: repository, catalog: catalog, exporter: exporter,
-                    changes: changes, toasts: toasts
-                )
-            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add List", systemImage: "plus") {
@@ -42,14 +37,22 @@ struct ShoppingScreen: View {
                     .accessibilityIdentifier("shopping.addListButton")
                 }
             }
+        } detail: {
+            if let list = model.lists.selection {
+                ShoppingListView(
+                    list: list, repository: repository, catalog: catalog, exporter: exporter,
+                    changes: changes, toasts: toasts
+                )
+                .modifier(SplitViewBackButton(isExpanded: isExpanded))
+                .id(list.id)
+            } else {
+                ContentUnavailableView("Select a shopping list", systemImage: "cart")
+                    .background(Color("backgroundColor").ignoresSafeArea())
+            }
         }
+        .navigationSplitViewStyle(.balanced)
         .sheet(isPresented: $model.showAddSheet, onDismiss: model.cancelAddingItem) {
             AddShoppingListView(model: model)
-        }
-        .onChange(of: model.itemToOpen) { _, item in
-            guard let item else { return }
-            path.append(item)
-            model.itemToOpen = nil
         }
     }
 }

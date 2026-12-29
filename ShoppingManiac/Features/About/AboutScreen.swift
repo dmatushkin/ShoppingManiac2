@@ -18,25 +18,29 @@ struct AboutScreen: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Text("\(shortVersion) build \(longVersion)").font(.headline)
-            Text("Simple application to organize your shopping lists")
-            VStack(spacing: 12) {
-                LargeButton(title: "Create backup", style: .accept) {
-                    Task { await model.makeBackup() }
+        SinglePane {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("\(shortVersion) build \(longVersion)").font(.headline)
+                    Text("Simple application to organize your shopping lists")
+                    VStack(spacing: 12) {
+                        LargeButton(title: "Create backup", style: .accept) {
+                            Task { await model.makeBackup() }
+                        }
+                        .disabled(model.isLoading)
+                        .accessibilityIdentifier("about.createBackupButton")
+                        .overlay {
+                            if model.isLoading { ProgressView() }
+                        }
+                        Text("Backups include shopping lists and their items. They skip the separate catalog, category assignments and store order.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                .disabled(model.isLoading)
-                .accessibilityIdentifier("about.createBackupButton")
-                .overlay {
-                    if model.isLoading { ProgressView() }
-                }
-                Text("Backups include shopping lists and their items. They skip the separate catalog, category assignments and store order.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                .frame(maxWidth: 560)
+                .padding()
             }
-            Spacer()
         }
-        .padding()
         .background(Color("backgroundColor").ignoresSafeArea())
         .navigationTitle("ShoppingManiac")
         .sheet(item: $model.dataToShare) { item in

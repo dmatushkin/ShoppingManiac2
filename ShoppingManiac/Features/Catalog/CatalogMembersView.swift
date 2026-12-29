@@ -9,38 +9,35 @@ struct CatalogMembersView: View {
 
     let draft: CatalogEditorModel
     let kind: Kind
-    @State private var isAdding = false
+    let onAdd: () -> Void
     #if os(iOS)
-    @State private var editMode: EditMode = .inactive
+    @Environment(\.editMode) private var editMode
     #endif
 
     var body: some View {
-        HStack {
-            Text(kind == .goods ? "Goods" : "Categories")
-            Spacer()
-            #if os(iOS)
-            if kind == .categories && (draft.members.count > 1 || editMode.isEditing) {
-                Button(editMode.isEditing ? "Done" : "Reorder") {
-                    editMode = editMode.isEditing ? .inactive : .active
+        Section {
+            HStack {
+                Text(kind == .goods ? "Goods" : "Categories")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(iOS)
+                if kind == .categories, let editMode, draft.members.count > 1 || editMode.wrappedValue.isEditing {
+                    let isEditing = editMode.wrappedValue.isEditing
+                    Button(isEditing ? "Done" : "Reorder", systemImage: isEditing ? "checkmark" : "arrow.up.arrow.down") {
+                        editMode.wrappedValue = isEditing ? .inactive : .active
+                    }
                 }
+                #endif
+                Button(kind == .goods ? "Add good" : "Add category", systemImage: "plus", action: onAdd)
+                    .accessibilityIdentifier(kind == .goods ? "categoryEditor.addGoodButton" : "storeEditor.addCategoryButton")
             }
-            #endif
-            Button("Add") { isAdding = true }
-                .accessibilityIdentifier(kind == .goods ? "categoryEditor.addGoodButton" : "storeEditor.addCategoryButton")
-        }
-        List {
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .controlSize(.large)
             if kind == .categories {
                 rows.onMove(perform: moveCategories)
             } else {
                 rows
             }
-        }
-        .listStyle(.plain)
-        #if os(iOS)
-        .environment(\.editMode, $editMode)
-        #endif
-        .sheet(isPresented: $isAdding) {
-            CatalogMemberPicker(draft: draft, kind: kind)
         }
     }
 
@@ -57,7 +54,7 @@ struct CatalogMembersView: View {
 }
 
 /// Search results retain their IDs until the user edits the selected name.
-private struct CatalogMemberPicker: View {
+struct CatalogMemberPicker: View {
     let draft: CatalogEditorModel
     let kind: CatalogMembersView.Kind
     @Environment(\.dismiss) private var dismiss
@@ -68,14 +65,36 @@ private struct CatalogMemberPicker: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack {
-            RoundRectTextField(title: kind == .goods ? "Good name" : "Category name", input: $name, focus: $focused)
-                .onChange(of: name) {
-                    if picked?.name != name { picked = nil }
+        NavigationStack {
+            Form {
+                Section {
+                    RoundRectTextField(title: kind == .goods ? "Good name" : "Category name", input: $name, focus: $focused)
+                        .onChange(of: name) {
+                            if picked?.name != name { picked = nil }
+                        }
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                    }
+                    if focused && picked == nil {
+                        ForEach(suggestions) { suggestion in
+                            Button(suggestion.name) {
+                                picked = suggestion
+                                name = suggestion.name
+                                focused = false
+                            }
+                            .accessibilityIdentifier("catalog.suggestion.\(suggestion.id)")
+                        }
+                    }
                 }
-            HStack {
-                LargeButton(title: "Cancel", style: .cancel) { dismiss() }
-                LargeButton(title: "Add", style: .accept) {
+                .listRowBackground(Color.clear)
+            }
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.never)
+            .keyboardDismissButton(isFocused: focused) { focused = false }
+            .background(Color("backgroundColor").ignoresSafeArea())
+            .navigationTitle(kind == .goods ? "Add good" : "Add category")
+            .editorToolbar(onCancel: { dismiss() }) {
+                Button("Add", systemImage: "checkmark") {
                     let selection = picked ?? CatalogSelection(name: name.shoppingNormalizedName)
                     draft.addMember(selection)
                     dismiss()
@@ -83,26 +102,7 @@ private struct CatalogMemberPicker: View {
                 .disabled(name.shoppingNormalizedName.isEmpty)
                 .accessibilityIdentifier(kind == .goods ? "addGoodToCategory.saveButton" : "addCategoryToStore.saveButton")
             }
-            .padding(.top)
-            if let error {
-                Label(error, systemImage: "exclamationmark.triangle")
-            }
-            if focused && picked == nil {
-                List(suggestions) { suggestion in
-                    Button(suggestion.name) {
-                        picked = suggestion
-                        name = suggestion.name
-                        focused = false
-                    }
-                    .accessibilityIdentifier("catalog.suggestion.\(suggestion.id)")
-                }
-                .listStyle(.plain)
-            }
-            Spacer()
         }
-        .padding()
-        .keyboardDismissButton(isFocused: focused) { focused = false }
-        .background(Color("backgroundColor").ignoresSafeArea())
         .task(id: name) { await search(name) }
     }
 

@@ -19,7 +19,7 @@ struct GoodsScreen: View {
             emptyDescription: "Tap Add Item to create reusable goods.",
             addIdentifier: "goods.addButton"
         ) { item in
-            CatalogEditorView(target: .good(item), repository: repository, changes: changes)
+            CatalogEditorModel(target: .good(item), repository: repository, changes: changes)
         }
     }
 }

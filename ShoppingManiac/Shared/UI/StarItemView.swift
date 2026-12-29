@@ -17,7 +17,8 @@ struct StarItemView: View {
             rating = ratingValue
         } label: {
             Image(decorative: rating > (ratingValue - 1) ? "star_selected" : "star_not_selected")
-                .padding(2)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Rate \(ratingValue) \(ratingValue == 1 ? "star" : "stars")")

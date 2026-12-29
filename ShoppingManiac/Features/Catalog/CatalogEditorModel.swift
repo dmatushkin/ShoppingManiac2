@@ -4,7 +4,7 @@ import Observation
 /// An editable draft independent of the catalog list that opened it.
 @MainActor
 @Observable
-final class CatalogEditorModel {
+final class CatalogEditorModel: Identifiable {
     enum Target {
         case good(GoodsItemModel?)
         case category(CategoriesItemModel?)
@@ -54,6 +54,18 @@ final class CatalogEditorModel {
 
     var canSave: Bool {
         phase == .ready && !name.shoppingNormalizedName.isEmpty
+    }
+
+    /// Keep another sidebar selection from replacing an in-progress edit.
+    var hasUnsavedChanges: Bool {
+        switch target {
+        case .good(let item):
+            return name != (item?.name ?? "") || categoryName != (item?.category ?? "")
+        case .category(let item):
+            return name != (item?.name ?? "") || members.map(\.id) != (loadedMemberIDs ?? [])
+        case .store(let item):
+            return name != (item?.name ?? "") || members.map(\.id) != (loadedMemberIDs ?? [])
+        }
     }
 
     /// Only an explicit reload can replace a conflicting membership draft.

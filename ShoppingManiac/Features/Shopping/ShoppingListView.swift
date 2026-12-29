@@ -27,86 +27,82 @@ struct ShoppingListView: View {
 
     var body: some View {
         let displayedOutput = model.output.filtered(by: searchText)
-        ZStack(alignment: .bottomTrailing) {
-            List {
-                ForEach(displayedOutput.sections) { section in
-                    Section {
-                        ShoppingListSectionContent(model: model, section: section)
-                    } header: {
-                        Text(section.title).font(section.isStore ? Font.title3 : Font.caption).foregroundStyle(.gray)
-                    }.listRowBackground(Color("backgroundColor"))
-                }
-                ForEach(displayedOutput.items) { item in
-                    ShoppingListItemView(item: item, model: model)
+        List {
+            ForEach(displayedOutput.sections) { section in
+                Section {
+                    ShoppingListSectionContent(model: model, section: section)
+                } header: {
+                    Text(section.title).font(section.isStore ? Font.title3 : Font.caption).foregroundStyle(.gray)
+                }.listRowBackground(Color("backgroundColor"))
+            }
+            ForEach(displayedOutput.items) { item in
+                ShoppingListItemView(item: item, model: model)
+            }
+        }
+        #if os(iOS)
+        .listStyle(.grouped)
+        #else
+        .listStyle(.inset)
+        #endif
+        .overlay {
+            if let error = model.refreshError {
+                LoadErrorView(title: "Unable to refresh this list", reason: error) { revision += 1 }
+                    .background(Color("backgroundColor"))
+            } else if displayedOutput.isEmpty {
+                if searchText.shoppingNormalizedName.isEmpty {
+                    ContentUnavailableView("No items", systemImage: "cart", description: Text("Tap Add item to start this list."))
+                } else {
+                    ContentUnavailableView.search
                 }
             }
-            #if os(iOS)
-            .listStyle(.grouped)
-            #else
-            .listStyle(.inset)
-            #endif
-            .safeAreaInset(edge: .bottom) {
-                Color.clear
-                    .frame(height: 88)
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                if let error = model.refreshError {
-                    LoadErrorView(title: "Unable to refresh this list", reason: error) { revision += 1 }
-                        .background(Color("backgroundColor"))
-                } else if displayedOutput.isEmpty {
-                    if searchText.shoppingNormalizedName.isEmpty {
-                        ContentUnavailableView("No items", systemImage: "cart", description: Text("Tap Add item to start this list."))
-                    } else {
-                        ContentUnavailableView.search
+        }
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+        .task(id: revision) { await model.reload() }
+        .refreshable { await model.reload() }
+        .onReceive(changes.publisher(for: .items)) { revision += 1 }
+        .navigationTitle(Text(model.list.title))
+        .background(Color("backgroundColor").ignoresSafeArea())
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    model.showShareSheet = true
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .accessibilityIdentifier("shoppingList.shareButton")
+                .confirmationDialog("Share", isPresented: $model.showShareSheet) {
+                    Button("Share with file") {
+                        Task { await model.shareByFile() }
                     }
                 }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
-            .task(id: revision) { await model.reload() }
-            .refreshable { await model.reload() }
-            .onReceive(changes.publisher(for: .items)) { revision += 1 }
-            .navigationTitle(Text(model.list.title))
-            .background(Color("backgroundColor").ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        model.showShareSheet = true
-                    } label: {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                    .accessibilityIdentifier("shoppingList.shareButton")
-                    .confirmationDialog("Share", isPresented: $model.showShareSheet) {
-                        Button("Share with file") {
-                            Task { await model.shareByFile() }
-                        }
-                    }
+            ToolbarItem(placement: Self.addItemPlacement) {
+                Button("Add item", systemImage: "plus") {
+                    model.showAddSheet = true
                 }
+                .accessibilityIdentifier("shoppingList.addItemButton")
             }
-            .sheet(isPresented: $model.showAddSheet, onDismiss: model.closeEditor) {
-                EditShoppingListItemView(model: model, catalog: catalog, item: nil)
-            }.sheet(item: $model.itemToShow, onDismiss: model.closeEditor) { item in
-                EditShoppingListItemView(model: model, catalog: catalog, item: item)
-            }.sheet(item: $model.dataToShare) { item in
-                ShareSheet(file: item)
-            }
-            Button {
-                model.showAddSheet = true
-            } label: {
-                Label("Add item", systemImage: "plus")
-                    .labelStyle(.iconOnly)
-                    .font(.title2)
-                    .frame(width: 56, height: 56)
-                    .background(Circle().fill(Color.accentColor))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 4)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("shoppingList.addItemButton")
-            .accessibilityLabel("Add item")
-            .padding(.trailing, 20)
-            .padding(.bottom, 20)
-            LoadingView().opacity(model.isLoading ? 0.9 : 0)
+        }
+        .sheet(isPresented: $model.showAddSheet, onDismiss: model.closeEditor) {
+            EditShoppingListItemView(model: model, catalog: catalog, item: nil)
+        }
+        .sheet(item: $model.itemToShow, onDismiss: model.closeEditor) { item in
+            EditShoppingListItemView(model: model, catalog: catalog, item: item)
+        }
+        .sheet(item: $model.dataToShare) { item in
+            ShareSheet(file: item)
+        }
+        .overlay {
+            if model.isLoading { LoadingView().opacity(0.9) }
+        }
+    }
+
+    /// Keep the main shopping action accessible when the toolbar overflows.
+    private static var addItemPlacement: ToolbarItemPlacement {
+        if #available(iOS 27, *) {
+            .topBarPinnedTrailing
+        } else {
+            .primaryAction
         }
     }
 }

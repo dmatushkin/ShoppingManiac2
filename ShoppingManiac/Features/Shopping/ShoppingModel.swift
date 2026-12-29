@@ -6,7 +6,6 @@ import Observation
 final class ShoppingModel {
     let lists: ListResults<ShoppingListModel>
     var showAddSheet = false
-    var itemToOpen: ShoppingListModel?
     private(set) var isSaving = false
     private(set) var saveError: String?
     private let repository: any ShoppingListRepository
@@ -31,7 +30,7 @@ final class ShoppingModel {
         do {
             let item = try await repository.addShoppingList(name: name, date: Date())
             cancelAddingItem()
-            itemToOpen = item
+            lists.selection = item
             changes.send([.shoppingLists])
         } catch {
             saveError = error.localizedDescription

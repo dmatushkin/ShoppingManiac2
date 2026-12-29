@@ -17,14 +17,20 @@ struct ToastOverlayModifier: ViewModifier {
         ZStack(alignment: .top) {
             content
             if let message {
-                ToastBanner(message: message)
+                SinglePane {
+                    Button(action: hideToast) {
+                        ToastBanner(message: message)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(message.title)
+                    .accessibilityValue(message.detail ?? "")
+                    .accessibilityHint("Dismiss notification")
+                    .frame(maxWidth: 560)
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .zIndex(1)
-                    .onTapGesture {
-                        hideToast()
-                    }
+                }
+                .transition(.opacity)
+                .zIndex(1)
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: message?.id)
@@ -65,7 +71,6 @@ private struct ToastBanner: View {
             Image(systemName: systemImage)
                 .font(.headline)
                 .foregroundStyle(tint)
-                .frame(width: 22, height: 22)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(message.title)

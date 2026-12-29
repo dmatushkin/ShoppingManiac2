@@ -13,29 +13,30 @@ struct AddShoppingListView: View {
     let model: ShoppingModel
 
     var body: some View {
-        VStack {
-            RoundRectTextField(title: "Shopping list name", input: $listName, focus: $editFocused)
-            if let error = model.saveError {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+        NavigationStack {
+            ScrollView {
+                VStack {
+                    RoundRectTextField(title: "Shopping list name", input: $listName, focus: $editFocused)
+                    if let error = model.saveError {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    }
+                }
+                .padding()
             }
-            HStack {
-                LargeButton(title: "Cancel", style: .cancel, action: {
-                    editFocused = false
-                    model.cancelAddingItem()
-                })
-                LargeButton(title: "Create", style: .accept, action: {
+            .keyboardDismissButton(isFocused: editFocused) { editFocused = false }
+            .background(Color("backgroundColor").ignoresSafeArea())
+            .navigationTitle("New list")
+            .editorToolbar(isSaving: model.isSaving, onCancel: {
+                editFocused = false
+                model.cancelAddingItem()
+            }) {
+                Button("Create", systemImage: "checkmark") {
                     editFocused = false
                     Task {
                         await model.addItem(name: listName.shoppingNormalizedName)
                     }
-                })
-            }.padding([.top])
+                }
+            }
         }
-        .disabled(model.isSaving)
-        .interactiveDismissDisabled(model.isSaving)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .padding()
-        .keyboardDismissButton(isFocused: editFocused) { editFocused = false }
-        .background(Color("backgroundColor").ignoresSafeArea())
     }
 }

@@ -2,50 +2,61 @@ import SwiftUI
 
 /// A draft stays on screen until it is saved or explicitly dismissed.
 struct CatalogEditorView: View {
-    @State private var draft: CatalogEditorModel
-    @Environment(\.dismiss) private var dismiss
+    @Bindable var draft: CatalogEditorModel
+    var showsCancelButton = true
+    let onClose: () -> Void
+    @State private var isAddingMember = false
     @FocusState private var nameFocused: Bool
     @FocusState private var categoryFocused: Bool
-
-    init(target: CatalogEditorModel.Target, repository: any CatalogRepository, changes: AppChanges) {
-        _draft = State(initialValue: CatalogEditorModel(target: target, repository: repository, changes: changes))
-    }
+    #if os(iOS)
+    @State private var editMode: EditMode = .inactive
+    #endif
 
     var body: some View {
-        VStack {
-            RoundRectTextField(title: "\(itemType.capitalized) name", input: $draft.name, focus: $nameFocused)
-            if case .good = draft.target {
-                RoundRectTextField(title: "Category name", input: $draft.categoryName, focus: $categoryFocused)
-            }
-            if let error = draft.saveError {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("catalog.saveError")
-            }
-            if draft.phase == .conflict {
-                Button("Reload", action: draft.requestReload)
-            }
-            HStack {
-                LargeButton(title: "Cancel", style: .cancel) { dismiss() }
-                LargeButton(title: draft.isNew ? "Add" : "Save", style: .accept) {
-                    dismissKeyboard()
-                    Task {
-                        if await draft.save() { dismiss() }
-                    }
+        Form {
+            Section {
+                RoundRectTextField(title: "\(itemType.capitalized) name", input: $draft.name, focus: $nameFocused)
+                if case .good = draft.target {
+                    RoundRectTextField(title: "Category name", input: $draft.categoryName, focus: $categoryFocused)
                 }
-                .disabled(!draft.canSave)
-                .accessibilityIdentifier("\(itemType)Editor.saveButton")
+                if let error = draft.saveError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("catalog.saveError")
+                }
+                if draft.phase == .conflict {
+                    Button("Reload", action: draft.requestReload)
+                }
             }
-            .padding(.top)
+            .listRowBackground(Color.clear)
             members
+                .listRowBackground(Color.clear)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .disabled(draft.phase == .saving || draft.phase == .saved)
-        .interactiveDismissDisabled(draft.phase == .saving)
-        .padding()
+        #if os(iOS)
+        .environment(\.editMode, $editMode)
+        #endif
+        .scrollContentBackground(.hidden)
         .keyboardDismissButton(isFocused: nameFocused || categoryFocused, action: dismissKeyboard)
         .background(Color("backgroundColor").ignoresSafeArea())
-        .navigationTitle("Edit \(itemType)")
+        .navigationTitle(draft.isNew ? "Add \(itemType)" : "Edit \(itemType)")
+        .sheet(isPresented: $isAddingMember) {
+            if let memberKind {
+                CatalogMemberPicker(draft: draft, kind: memberKind)
+            }
+        }
+        .editorToolbar(
+            isSaving: draft.phase == .saving || draft.phase == .saved,
+            onCancel: showsCancelButton ? onClose : nil
+        ) {
+            Button(draft.isNew ? "Add" : "Save", systemImage: "checkmark") {
+                dismissKeyboard()
+                Task {
+                    if await draft.save() { onClose() }
+                }
+            }
+            .disabled(!draft.canSave)
+            .accessibilityIdentifier("\(itemType)Editor.saveButton")
+        }
         .task(id: draft.phase) {
             if draft.phase == .loading { await draft.loadMembers() }
         }
@@ -60,16 +71,21 @@ struct CatalogEditorView: View {
             Text(reason)
             Button("Retry", action: draft.requestReload)
         case .ready, .saving, .saved, .conflict:
-            switch draft.target {
-            case .good:
-                EmptyView()
-            case .category:
-                CatalogMembersView(draft: draft, kind: .goods)
-                    .disabled(draft.phase == .conflict)
-            case .store:
-                CatalogMembersView(draft: draft, kind: .categories)
-                    .disabled(draft.phase == .conflict)
+            if let memberKind {
+                CatalogMembersView(draft: draft, kind: memberKind) {
+                    dismissKeyboard()
+                    isAddingMember = true
+                }
+                .disabled(draft.phase == .conflict)
             }
+        }
+    }
+
+    private var memberKind: CatalogMembersView.Kind? {
+        switch draft.target {
+        case .good: nil
+        case .category: .goods
+        case .store: .categories
         }
     }
 
