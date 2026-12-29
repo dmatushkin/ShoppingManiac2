@@ -24,7 +24,7 @@ final class ShoppingManiacUITests: XCTestCase {
     @MainActor
     private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITestInMemoryStore"]
+        app.launchArguments = ["-UITestInMemoryStore", "-AppleLocale", "en_US"]
         app.launch()
         return app
     }
@@ -56,10 +56,97 @@ final class ShoppingManiacUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Bread"].waitForExistence(timeout: 5))
 
         app.buttons["shoppingList.shareButton"].tap()
-        XCTAssertTrue(app.buttons["Share with file"].waitForExistence(timeout: 2))
-        dismissPresentedMenu(in: app)
+        let share = app.buttons["Share with file"]
+        XCTAssertTrue(share.waitForExistence(timeout: 5))
+        share.tap()
+        let close = app.buttons["header.closeButton"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "Expected the system share sheet")
+        close.tap()
+        waitForElementToDisappear(close)
 
         deleteVisibleRow(named: "Bread", in: app)
+    }
+
+    @MainActor
+    func testCancellingDraftsAfterValidationDoesNotCreateRows() {
+        let app = launchApp()
+        waitForNavigationBar("Shopping lists", in: app)
+        app.buttons["shopping.addListButton"].tap()
+        enterText("Discarded", into: "Shopping list name", in: app)
+        app.buttons["Cancel"].tap()
+        waitForElementToDisappear(app.textFields["Shopping list name"])
+        XCTAssertFalse(app.staticTexts["Discarded"].exists)
+
+        createList(named: "Weekly", in: app)
+        app.buttons["shoppingList.addItemButton"].tap()
+        enterText("Bread", into: "Item name", in: app)
+        enterText("1.2.3", into: "Amount", in: app)
+        app.buttons["keyboard.dismiss"].tap()
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Enter a valid amount."].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Item name"].value as? String, "Bread")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["No items"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Bread"].exists)
+    }
+
+    @MainActor
+    func testStoreSeparatesCategorizedAndUncategorizedItems() {
+        let app = launchApp()
+        openTab(Tab.goods, in: app)
+        app.buttons["goods.addButton"].tap()
+        enterText("Milk", into: "Good name", in: app)
+        enterText("Dairy", into: "Category name", in: app)
+        app.buttons["goodEditor.saveButton"].tap()
+        XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
+
+        openTab(Tab.shopping, in: app)
+        createList(named: "Friday", in: app)
+        for name in ["Milk", "Soap"] {
+            app.buttons["shoppingList.addItemButton"].tap()
+            enterText(name, into: "Item name", in: app)
+            if name == "Milk" {
+                let suggestion = app.buttons.matching(NSPredicate(
+                    format: "identifier BEGINSWITH 'catalog.suggestion.' AND label CONTAINS 'Dairy'"
+                )).firstMatch
+                XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+                suggestion.tap()
+            }
+            enterText("Market", into: "Store name", in: app)
+            app.buttons["Add"].tap()
+            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5))
+        }
+
+        let dairy = app.staticTexts["DAIRY"]
+        let ungrouped = app.staticTexts["NO CATEGORY"]
+        XCTAssertTrue(ungrouped.waitForExistence(timeout: 5))
+        XCTAssertLessThan(dairy.frame.minY, app.staticTexts["Milk"].frame.minY)
+        XCTAssertLessThan(app.staticTexts["Milk"].frame.minY, ungrouped.frame.minY)
+        XCTAssertLessThan(ungrouped.frame.minY, app.staticTexts["Soap"].frame.minY)
+        enterText("dairy", into: "Search", in: app)
+        waitForElementToDisappear(app.staticTexts["Soap"])
+        XCTAssertTrue(app.staticTexts["Milk"].exists)
+        XCTAssertFalse(ungrouped.exists)
+    }
+
+    @MainActor
+    func testDismissingKeyboardPreservesTextAndDecimalDrafts() {
+        let app = launchApp()
+        createList(named: "Weekly", in: app)
+        app.buttons["shoppingList.addItemButton"].tap()
+
+        let dismiss = app.buttons["keyboard.dismiss"]
+        XCTAssertFalse(dismiss.exists)
+        for (field, value) in [("Item name", "Milk"), ("Amount", "0.125"), ("Price", "12.345")] {
+            enterText(value, into: field, in: app)
+            XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+            dismiss.tap()
+            waitForElementToDisappear(dismiss)
+            XCTAssertEqual(app.textFields[field].value as? String, value)
+        }
+
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -122,6 +209,86 @@ final class ShoppingManiacUITests: XCTestCase {
     }
 
     @MainActor
+    func testDuplicateCategoryKeepsEditorOpenAndPreservesGoods() {
+        let app = launchApp()
+        openTab(Tab.categories, in: app)
+        waitForNavigationBar("Categories", in: app)
+
+        let add = app.buttons["categories.addButton"]
+        let save = app.buttons["categoryEditor.saveButton"]
+        add.tap()
+        enterText("Dairy", into: "Category name", in: app)
+        addGood("Milk", toCategoryIn: app)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Dairy"].waitForExistence(timeout: 5))
+
+        add.tap()
+        enterText("dairy", into: "Category name", in: app)
+        save.tap()
+        let error = app.descendants(matching: .any)["catalog.saveError"]
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.exists)
+        app.buttons["Cancel"].tap()
+
+        tapVisibleRow(named: "Dairy", in: app)
+        XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testRemovedStoreCategoryCanBePickedAgainAtTheEndOfTheOrder() {
+        let app = launchApp()
+
+        func saveAndReopenStore() {
+            app.buttons["storeEditor.saveButton"].tap()
+            let store = app.staticTexts["Market"]
+            XCTAssertTrue(store.waitForExistence(timeout: 5))
+            store.tap()
+            XCTAssertTrue(app.navigationBars["Edit store"].waitForExistence(timeout: 5))
+        }
+
+        openTab(Tab.stores, in: app)
+        waitForNavigationBar("Stores", in: app)
+        app.buttons["stores.addButton"].tap()
+        enterText("Market", into: "Store name", in: app)
+        for name in ["Bakery", "Dairy"] {
+            addCategory(name, toStoreIn: app)
+            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5))
+        }
+        saveAndReopenStore()
+
+        let bakery = app.staticTexts["Bakery"]
+        let dairy = app.staticTexts["Dairy"]
+        XCTAssertTrue(dairy.waitForExistence(timeout: 5))
+        XCTAssertLessThan(bakery.frame.minY, dairy.frame.minY)
+        app.cells.containing(.staticText, identifier: "Bakery").firstMatch.swipeLeft()
+        let delete = app.buttons["Delete"]
+        if delete.waitForExistence(timeout: 2) { delete.tap() }
+        XCTAssertTrue(bakery.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Reorder"].exists)
+
+        app.buttons["storeEditor.addCategoryButton"].tap()
+        enterText("Bak", into: "Category name", in: app)
+        let suggestion = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'catalog.suggestion.' AND label == 'Bakery'"
+        )).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+        suggestion.tap()
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Category name"].value as? String, "Bakery")
+        app.buttons["addCategoryToStore.saveButton"].tap()
+        let reorder = app.buttons["Reorder"]
+        XCTAssertTrue(reorder.waitForExistence(timeout: 5))
+        reorder.tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(reorder.waitForExistence(timeout: 5))
+        saveAndReopenStore()
+
+        XCTAssertTrue(bakery.waitForExistence(timeout: 5))
+        XCTAssertLessThan(dairy.frame.minY, bakery.frame.minY)
+        XCTAssertFalse(app.staticTexts["Bak"].exists)
+    }
+
+    @MainActor
     func testStoresScreenCoversAddCategoriesSearchEditAndDelete() throws {
         let app = launchApp()
 
@@ -160,7 +327,10 @@ final class ShoppingManiacUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Simple application to organize your shopping lists"].waitForExistence(timeout: 5))
 
         app.buttons["about.createBackupButton"].tap()
-        XCTAssertTrue(app.staticTexts["Nothing to back up"].waitForExistence(timeout: 5))
+        let toast = app.staticTexts.matching(identifier: "Nothing to back up").firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        toast.tap()
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 2))
     }
 
     @MainActor
@@ -228,13 +398,7 @@ final class ShoppingManiacUITests: XCTestCase {
                            into fieldIdentifier: String,
                            in app: XCUIApplication,
                            replacingExistingText: Bool = false) {
-        let textField = app.textFields[fieldIdentifier]
-        let field: XCUIElement
-        if textField.waitForExistence(timeout: 2) {
-            field = textField
-        } else {
-            field = app.searchFields[fieldIdentifier]
-        }
+        let field = fieldIdentifier == "Search" ? app.searchFields[fieldIdentifier] : app.textFields[fieldIdentifier]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Missing text field \(fieldIdentifier)")
         if replacingExistingText {
             field.clearAndTypeText(text)
@@ -280,16 +444,6 @@ final class ShoppingManiacUITests: XCTestCase {
         }
     }
 
-    @MainActor
-    private func dismissPresentedMenu(in app: XCUIApplication) {
-        let cancelButton = app.buttons["Cancel"]
-        if cancelButton.waitForExistence(timeout: 1) {
-            cancelButton.tap()
-        } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        }
-    }
-    
     @MainActor
     private func dismissSearch(in app: XCUIApplication) {
         let closeButton = app.buttons["Close"]
