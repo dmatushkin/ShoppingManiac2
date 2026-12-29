@@ -16,7 +16,7 @@ struct GoodsScreen: View {
             ),
             title: "Goods",
             icon: "bag",
-            emptyDescription: "Tap Add Item to create reusable goods.",
+            addTitle: "Add good",
             addIdentifier: "goods.addButton"
         ) { item in
             CatalogEditorModel(target: .good(item), repository: repository, changes: changes)

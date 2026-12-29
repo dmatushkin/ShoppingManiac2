@@ -23,11 +23,13 @@ struct ShoppingScreen: View {
 
     var body: some View {
         let isExpanded = horizontalSizeClass == .regular
+        let emptyState = ListEmptyState(title: "No shopping lists", icon: "cart", actionTitle: "Create list") {
+            model.showAddSheet = true
+        }
         NavigationSplitView {
             ListResultsView(
                 model: model.lists, rowTitle: \.title, title: "Shopping lists",
-                icon: "cart", emptyDescription: "Tap Add List to create your first shopping list.",
-                showsSelection: isExpanded
+                emptyState: emptyState, isExpanded: isExpanded
             )
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -45,6 +47,11 @@ struct ShoppingScreen: View {
                 )
                 .modifier(SplitViewBackButton(isExpanded: isExpanded))
                 .id(list.id)
+            } else if model.lists.items.isEmpty {
+                Color("backgroundColor").ignoresSafeArea()
+                    .overlay {
+                        if isExpanded && model.lists.loadError == nil { emptyState }
+                    }
             } else {
                 ContentUnavailableView("Select a shopping list", systemImage: "cart")
                     .background(Color("backgroundColor").ignoresSafeArea())

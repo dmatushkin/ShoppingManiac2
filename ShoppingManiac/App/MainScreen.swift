@@ -14,21 +14,21 @@ struct MainScreen: View {
                 repository: store, catalog: store, exporter: dependencies.exporter,
                 changes: changes, toasts: toasts
             )
-            .tabItem { Label("Shopping", image: "documents") }
+            .tabItem { Label("Shopping", systemImage: "cart") }
 
             GoodsScreen(repository: store, changes: changes, toasts: toasts)
-                .tabItem { Label("Goods", image: "goods") }
+                .tabItem { Label("Goods", systemImage: "bag") }
 
             StoresScreen(repository: store, changes: changes, toasts: toasts)
-                .tabItem { Label("Stores", image: "store") }
+                .tabItem { Label("Stores", systemImage: "storefront") }
 
             CategoriesScreen(repository: store, changes: changes, toasts: toasts)
-                .tabItem { Label("Categories", image: "categories") }
+                .tabItem { Label("Categories", systemImage: "folder") }
 
             NavigationStack {
                 AboutScreen(exporter: dependencies.exporter, toasts: toasts)
             }
-            .tabItem { Label("About", image: "empty_cart") }
+            .tabItem { Label("About", systemImage: "info.circle") }
         }
         .scrollContentBackground(.hidden)
         .onChange(of: scenePhase) { _, phase in

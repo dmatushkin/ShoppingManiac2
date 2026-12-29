@@ -18,39 +18,47 @@ struct LargeButton: View {
             case .cancel: Color("cancelColor")
             }
         }
+
+        var labelColor: Color {
+            switch self {
+            case .accept: Color("buttonTextColor")
+            case .cancel: .white
+            }
+        }
     }
 
-    @Environment(\.isEnabled) private var isEnabled
-    let title: String
+    let title: LocalizedStringKey
     let style: Style
+    var isLoading = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Capsule().fill(style.color))
-                .foregroundStyle(isEnabled ? .white : .black.opacity(0.6))
-                .northWestShadow()
-                .opacity(isEnabled ? 1 : 0.45)
+            HStack {
+                if isLoading {
+                    ProgressView()
+                        .tint(style.labelColor)
+                }
+                Text(title)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .foregroundStyle(style.labelColor)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .tint(style.color)
+        .disabled(isLoading)
     }
 }
 
 #Preview {
-    Group {
-        LargeButton(title: "Save", style: .accept, action: {})
-            .padding()
-            .frame(width: 375, height: 50)
+    VStack {
+        LargeButton(title: "Create backup", style: .accept, action: {})
+        LargeButton(title: "Create backup", style: .accept, isLoading: true, action: {})
         LargeButton(title: "Cancel", style: .cancel, action: {})
-            .padding()
-            .frame(width: 375, height: 50)
-        HStack {
-            LargeButton(title: "Cancel", style: .cancel, action: {})
-            LargeButton(title: "Save", style: .accept, action: {})
-        }.padding().frame(width: 375, height: 50)
     }
+    .padding()
 }

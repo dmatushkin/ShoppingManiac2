@@ -57,7 +57,7 @@ struct CatalogEditorView: View {
             .disabled(!draft.canSave)
             .accessibilityIdentifier("\(itemType)Editor.saveButton")
         }
-        .task(id: draft.phase) {
+        .task(id: draft.memberRevision) {
             if draft.phase == .loading { await draft.loadMembers() }
         }
     }

@@ -22,9 +22,9 @@ final class ShoppingManiacUITests: XCTestCase {
     }
 
     @MainActor
-    private func launchApp() -> XCUIApplication {
+    private func launchApp(additionalArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITestInMemoryStore", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-UITestInMemoryStore", "-AppleLocale", "en_US"] + additionalArguments
         app.launch()
         return app
     }
@@ -59,12 +59,48 @@ final class ShoppingManiacUITests: XCTestCase {
     @MainActor
     func testBackAfterLaunchingOpenAndFoldingClosed() throws {
         try withOpenSimulator { app, hinge in
-            createList(named: "Groceries", in: app)
+            let create = app.buttons["Create list"]
+            XCTAssertTrue(create.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.staticTexts["Select a shopping list"].exists)
+            create.tap()
+            enterText("Groceries", into: "Shopping list name", in: app)
+            app.buttons["Create"].tap()
+            waitForNavigationBar("Groceries", in: app)
             createList(named: "Weekend", in: app)
             tapVisibleRow(named: "Groceries", in: app)
             foldAndGoBack(from: "Groceries", to: "Shopping lists", in: app, hinge: hinge)
             tapVisibleRow(named: "Weekend", in: app)
             waitForNavigationBar("Weekend", in: app)
+        }
+    }
+
+    @MainActor
+    func testOpenCategoryRefreshesAfterReassigningGood() throws {
+        try withOpenSimulator { app, _ in
+            openTab(Tab.goods, in: app)
+            app.buttons["goods.addButton"].tap()
+            enterText("Milk", into: "Good name", in: app)
+            enterText("Dairy", into: "Category name", in: app)
+            app.buttons["goodEditor.saveButton"].tap()
+            waitForElementToDisappear(app.buttons["goodEditor.saveButton"])
+
+            openTab(Tab.categories, in: app)
+            tapVisibleRow(named: "Dairy", in: app)
+            XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
+
+            openTab(Tab.goods, in: app)
+            tapVisibleRow(named: "Milk", in: app)
+            enterText("Fresh", into: "Category name", in: app, replacingExistingText: true)
+            app.buttons["goodEditor.saveButton"].tap()
+            waitForElementToDisappear(app.buttons["goodEditor.saveButton"])
+
+            openTab(Tab.categories, in: app)
+            waitForNavigationBar("Edit category", in: app)
+            XCTAssertTrue(app.buttons["categoryEditor.saveButton"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertEqual(app.textFields["Category name"].value as? String, "Dairy")
+            XCTAssertFalse(app.staticTexts["Milk"].exists)
+            tapVisibleRow(named: "Fresh", in: app)
+            XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
         }
     }
 
@@ -81,6 +117,28 @@ final class ShoppingManiacUITests: XCTestCase {
         }
     }
     #endif
+
+    @MainActor
+    func testLargeTextKeepsWeightAboveLongItemName() {
+        let app = launchApp(additionalArguments: [
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+        ])
+        createList(named: "Groceries", in: app)
+        app.buttons["shoppingList.addItemButton"].tap()
+        let name = "Organic heirloom tomatoes from the local farmers market on Saturday"
+        enterText(name, into: "Item name", in: app)
+        enterText("2.5", into: "Amount", in: app)
+        app.buttons["Unit, Quantity"].tap()
+        app.buttons["Weight"].tap()
+        app.switches["Is important"].tap()
+        app.buttons["Add"].tap()
+
+        let weight = app.staticTexts["Weight 2.5"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        XCTAssertTrue(weight.isHittable)
+        XCTAssertLessThan(weight.frame.maxY, app.staticTexts[name].frame.minY)
+        XCTAssertEqual(app.buttons[name].value as? String, "Not purchased, Important, Weight 2.5")
+    }
 
     @MainActor
     func testSwitchingShoppingListsShowsOnlyTheSelectedListsItems() {
@@ -124,7 +182,8 @@ final class ShoppingManiacUITests: XCTestCase {
                         in: app)
 
         XCTAssertTrue(app.staticTexts["Market"].waitForExistence(timeout: 5))
-        
+        XCTAssertEqual(app.buttons["Milk"].value as? String, "Not purchased, Important, Quantity 2, Price 3.5")
+
         enterText("milk", into: "Search", in: app)
         XCTAssertTrue(app.staticTexts["Milk"].waitForExistence(timeout: 5))
         enterText("", into: "Search", in: app, replacingExistingText: true)

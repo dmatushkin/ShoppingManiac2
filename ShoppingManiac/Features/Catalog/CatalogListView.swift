@@ -6,7 +6,7 @@ struct CatalogListView<Item: CatalogItem>: View {
     @State var model: ListResults<Item>
     let title: String
     let icon: String
-    let emptyDescription: String
+    let addTitle: String
     let addIdentifier: String
     let makeDraft: (Item?) -> CatalogEditorModel
 
@@ -19,18 +19,19 @@ struct CatalogListView<Item: CatalogItem>: View {
 
     var body: some View {
         let isExpanded = horizontalSizeClass == .regular
+        let emptyState = ListEmptyState(
+            title: "No \(title.lowercased())", icon: icon, actionTitle: addTitle, action: startAdding
+        )
         NavigationSplitView {
             ListResultsView(
-                model: model, rowTitle: \.name, title: title, icon: icon,
-                emptyDescription: emptyDescription, showsSelection: isExpanded
+                model: model, rowTitle: \.name, title: title,
+                emptyState: emptyState, isExpanded: isExpanded
             )
             .searchable(text: $model.query.search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Add Item", systemImage: "plus") {
-                        newDraft = makeDraft(nil)
-                    }
-                    .accessibilityIdentifier(addIdentifier)
+                    Button(addTitle, systemImage: "plus", action: startAdding)
+                        .accessibilityIdentifier(addIdentifier)
                 }
             }
             .disabled(isEditing)
@@ -41,6 +42,11 @@ struct CatalogListView<Item: CatalogItem>: View {
                 }
                 .modifier(SplitViewBackButton(isExpanded: isExpanded))
                 .id(draft.id)
+            } else if model.items.isEmpty {
+                Color("backgroundColor").ignoresSafeArea()
+                    .overlay {
+                        if isExpanded && model.query.search.isEmpty && model.loadError == nil { emptyState }
+                    }
             } else {
                 ContentUnavailableView("Select an item to edit", systemImage: icon)
                     .background(Color("backgroundColor").ignoresSafeArea())
@@ -48,7 +54,7 @@ struct CatalogListView<Item: CatalogItem>: View {
         }
         .navigationSplitViewStyle(.balanced)
         .onChange(of: model.selection) { previous, selection in
-            guard previous?.id != selection?.id || !isEditing else { return }
+            guard previous?.id != selection?.id || (!isEditing && draft?.phase != .conflict) else { return }
             draft = selection.map { makeDraft($0) }
         }
         .sheet(item: $newDraft) { draft in
@@ -56,5 +62,9 @@ struct CatalogListView<Item: CatalogItem>: View {
                 CatalogEditorView(draft: draft) { newDraft = nil }
             }
         }
+    }
+
+    private func startAdding() {
+        newDraft = makeDraft(nil)
     }
 }

@@ -49,23 +49,73 @@ struct CatalogModelTests {
         #expect(draft.hasUnsavedChanges == false)
     }
 
+    @Test("An unchanged category drops goods reassigned in another tab")
+    func refreshCategoryMembers() async {
+        let repository = StubRepository()
+        let changes = AppChanges()
+        let category = CategoriesItemModel(id: "c", name: "Dairy")
+        let milk = GoodsItemModel(id: "g", name: "Milk", category: "Dairy")
+        repository.categoryGoods[category.id] = [milk]
+        let draft = CatalogEditorModel(target: .category(category), repository: repository, changes: changes)
+        await draft.loadMembers()
+        #expect(draft.members.map(\.id) == [milk.id])
+
+        repository.categoryGoods[category.id] = []
+        changes.send([.goods])
+        #expect(draft.phase == .loading)
+        await draft.loadMembers()
+        #expect(draft.members.isEmpty)
+        #expect(!draft.hasUnsavedChanges)
+        #expect(draft.canSave)
+    }
+
+    @Test("A store refreshes category names without replacing a local reorder")
+    func refreshStoreMembers() async {
+        let repository = StubRepository()
+        let changes = AppChanges()
+        let store = StoresItemModel(id: "s", name: "Market")
+        let dairy = CategoriesItemModel(id: "1", name: "Dairy")
+        let produce = CategoriesItemModel(id: "2", name: "Produce")
+        repository.storeCategories[store.id] = [dairy, produce]
+        let draft = CatalogEditorModel(target: .store(store), repository: repository, changes: changes)
+        await draft.loadMembers()
+        changes.send([.goods])
+        #expect(draft.phase == .ready)
+
+        repository.storeCategories[store.id] = [dairy, CategoriesItemModel(id: produce.id, name: "Fresh")]
+        changes.send([.categories])
+        await draft.loadMembers()
+        #expect(draft.members.map(\.name) == ["Dairy", "Fresh"])
+        #expect(!draft.hasUnsavedChanges)
+
+        draft.members.reverse()
+        changes.send([.categories])
+        await draft.loadMembers()
+        #expect(draft.members.map(\.name) == ["Fresh", "Dairy"])
+        #expect(draft.hasUnsavedChanges)
+    }
+
     @Test("An open category cannot undo a new assignment made from Goods")
     func categoryConflict() async throws {
         let repository = ShoppingDataStore(modelContainer: try makeInMemoryContainer())
         let dairy = try await repository.saveCategory(item: nil, name: "Dairy", goods: [])
-        let draft = CatalogEditorModel(target: .category(dairy), repository: repository, changes: AppChanges())
+        let changes = AppChanges()
+        let draft = CatalogEditorModel(target: .category(dairy), repository: repository, changes: changes)
         await draft.loadMembers()
         draft.name = "Fresh"
         draft.addMember(CatalogSelection(name: "Cheese"))
 
         let milk = try await repository.saveGood(item: nil, name: "Milk", category: "Dairy")
+        changes.send([.goods, .categories])
         #expect(await draft.save() == false)
         #expect(draft.phase == .conflict)
         #expect(draft.canSave == false)
         #expect(draft.saveError == ShoppingError.membershipChanged.errorDescription)
         #expect(try await repository.getCategories(search: "") == [dairy])
         #expect(try await repository.getCategoryGoods(item: dairy) == [milk])
+        changes.invalidateAll()
         await draft.loadMembers()
+        #expect(draft.phase == .conflict)
         #expect(draft.members.map(\.name) == ["Cheese"])
 
         draft.requestReload()

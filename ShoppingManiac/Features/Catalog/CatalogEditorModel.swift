@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Observation
 
@@ -27,7 +28,10 @@ final class CatalogEditorModel: Identifiable {
     var members: [CatalogSelection] = []
     private(set) var phase: Phase
     private(set) var saveError: String?
+    /// A change during a fetch also needs a fresh member snapshot.
+    private(set) var memberRevision = 0
     @ObservationIgnored private var loadedMemberIDs: [String]?
+    @ObservationIgnored private var memberChanges: AnyCancellable?
     private let repository: any CatalogRepository
     private let changes: AppChanges
 
@@ -45,10 +49,12 @@ final class CatalogEditorModel: Identifiable {
             name = item?.name ?? ""
             isNew = item == nil
             phase = item == nil ? .ready : .loading
+            if item != nil { observeMembers(in: .goods) }
         case .store(let item):
             name = item?.name ?? ""
             isNew = item == nil
             phase = item == nil ? .ready : .loading
+            if item != nil { observeMembers(in: .categories) }
         }
     }
 
@@ -68,12 +74,22 @@ final class CatalogEditorModel: Identifiable {
         }
     }
 
+    /// Remember changes even when the editor's tab is off screen.
+    private func observeMembers(in section: AppChanges.Change) {
+        memberChanges = changes.publisher(for: section).sink { [weak self] in
+            guard let self, phase == .loading || (phase == .ready && !hasUnsavedChanges) else { return }
+            phase = .loading
+            memberRevision += 1
+        }
+    }
+
     /// Only an explicit reload can replace a conflicting membership draft.
     func requestReload() {
         switch phase {
         case .failed, .conflict:
             saveError = nil
             phase = .loading
+            memberRevision += 1
         case .loading, .ready, .saving, .saved:
             return
         }
@@ -88,6 +104,7 @@ final class CatalogEditorModel: Identifiable {
             return
         }
 
+        let revision = memberRevision
         do {
             let loaded: [CatalogSelection]
             switch target {
@@ -98,12 +115,12 @@ final class CatalogEditorModel: Identifiable {
             default:
                 return
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, revision == memberRevision else { return }
             members = loaded
             loadedMemberIDs = loaded.map(\.id)
             phase = .ready
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, revision == memberRevision else { return }
             phase = .failed(error.localizedDescription)
         }
     }

@@ -33,7 +33,9 @@ struct HostedViewTests {
         repository.getShoppingListsError = TestFailure.requested("Read failed")
         let model = ShoppingModel(repository: repository, changes: AppChanges(), toasts: ToastCenter())
         let results = ListResultsView(
-            model: model.lists, rowTitle: \.title, title: "Shopping lists", icon: "cart", emptyDescription: "Empty"
+            model: model.lists, rowTitle: \.title, title: "Shopping lists",
+            emptyState: ListEmptyState(title: "No shopping lists", icon: "cart", actionTitle: "Create list") {},
+            isExpanded: false
         )
         try await withRetryButton(in: results) { retry in
             #expect(model.lists.loadError == "Read failed")

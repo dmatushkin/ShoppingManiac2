@@ -16,7 +16,7 @@ struct CategoriesScreen: View {
             ),
             title: "Categories",
             icon: "folder",
-            emptyDescription: "Tap Add Item to create categories.",
+            addTitle: "Add category",
             addIdentifier: "categories.addButton"
         ) { item in
             CatalogEditorModel(target: .category(item), repository: repository, changes: changes)

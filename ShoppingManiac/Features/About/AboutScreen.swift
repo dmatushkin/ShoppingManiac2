@@ -21,23 +21,26 @@ struct AboutScreen: View {
         SinglePane {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text("\(shortVersion) build \(longVersion)").font(.headline)
-                    Text("Simple application to organize your shopping lists")
-                    VStack(spacing: 12) {
-                        LargeButton(title: "Create backup", style: .accept) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Simple application to organize your shopping lists")
+                        Text("Version \(shortVersion) (build \(longVersion))")
+                            .font(.subheadline)
+                    }
+                    Divider()
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Backups")
+                            .font(.title2.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Backups include shopping lists and their items. They skip the separate catalog, category assignments and store order.")
+                            .font(.callout)
+                        LargeButton(title: "Create backup", style: .accept, isLoading: model.isLoading) {
                             Task { await model.makeBackup() }
                         }
-                        .disabled(model.isLoading)
                         .accessibilityIdentifier("about.createBackupButton")
-                        .overlay {
-                            if model.isLoading { ProgressView() }
-                        }
-                        Text("Backups include shopping lists and their items. They skip the separate catalog, category assignments and store order.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        .padding(.top, 4)
                     }
                 }
-                .frame(maxWidth: 560)
+                .frame(maxWidth: 560, alignment: .leading)
                 .padding()
             }
         }

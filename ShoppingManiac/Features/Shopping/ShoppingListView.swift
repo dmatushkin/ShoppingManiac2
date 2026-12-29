@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct ShoppingListView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var model: ShoppingListViewModel
     @State private var searchText = ""
     @State private var revision = 0
@@ -32,8 +33,11 @@ struct ShoppingListView: View {
                 Section {
                     ShoppingListSectionContent(model: model, section: section)
                 } header: {
-                    Text(section.title).font(section.isStore ? Font.title3 : Font.caption).foregroundStyle(.gray)
-                }.listRowBackground(Color("backgroundColor"))
+                    Text(section.title)
+                        .font(section.isStore ? .headline : .subheadline)
+                        .foregroundStyle(Color("acceptColor"))
+                }
+                .listRowBackground(Color.clear)
             }
             ForEach(displayedOutput.items) { item in
                 ShoppingListItemView(item: item, model: model)
@@ -50,7 +54,9 @@ struct ShoppingListView: View {
                     .background(Color("backgroundColor"))
             } else if displayedOutput.isEmpty {
                 if searchText.shoppingNormalizedName.isEmpty {
-                    ContentUnavailableView("No items", systemImage: "cart", description: Text("Tap Add item to start this list."))
+                    ListEmptyState(title: "No items", icon: "cart", actionTitle: "Add first item") {
+                        model.showAddSheet = true
+                    }
                 } else {
                     ContentUnavailableView.search
                 }
@@ -61,6 +67,7 @@ struct ShoppingListView: View {
         .refreshable { await model.reload() }
         .onReceive(changes.publisher(for: .items)) { revision += 1 }
         .navigationTitle(Text(model.list.title))
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
         .background(Color("backgroundColor").ignoresSafeArea())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

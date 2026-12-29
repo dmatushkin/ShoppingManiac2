@@ -11,9 +11,9 @@ struct ShoppingListSectionTitle: View {
     let title: String
     
     var body: some View {
-        VStack {
-            Spacer()
-            Text(title.uppercased()).font(Font.caption).foregroundStyle(.gray)
-        }
+        Text(title.uppercased())
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color("acceptColor"))
+            .accessibilityAddTraits(.isHeader)
     }
 }
